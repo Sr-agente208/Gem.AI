@@ -303,9 +303,17 @@ async function openAttachment(meta) {
   }
 }
 
-/** Só a última mensagem do usuário mantém as imagens (limite de 3 por requisição). */
+/**
+ * Só a última mensagem do usuário mantém as imagens (limite de 3 por requisição).
+ *
+ * O histórico também respeita o orçamento de caracteres: antes eram 20
+ * mensagens inteiras, cada uma podendo ter 60.000 caracteres de anexo, e o
+ * pedido voltava HTTP 429 "Request too large" (ITPM de 7.000 tokens).
+ */
 function buildHistory() {
-  const recent = state.messages.slice(-20);
+  const config = getConfig();
+  const totalBudget = config.historyCharBudget;
+  const recent = state.messages.slice(-8);
   let lastWithImages = -1;
   recent.forEach((message, index) => {
     if (
@@ -316,13 +324,39 @@ function buildHistory() {
       lastWithImages = index;
     }
   });
-  return recent.map((message, index) => {
+  const mapped = recent.map((message, index) => {
     let content = message.content;
     if (Array.isArray(content) && index !== lastWithImages) {
       content = textFromContent(content) || "(imagem anexada anteriormente)";
     }
     return { role: message.role, content };
   });
+
+  // Do fim para o começo: mantém as mensagens mais novas inteiras e encurta as
+  // antigas, preservando sempre a última fala do usuário (a pergunta atual).
+  const kept = [];
+  let used = 0;
+  for (let i = mapped.length - 1; i >= 0; i -= 1) {
+    const item = mapped[i];
+    const remaining = totalBudget - used;
+    if (remaining <= 0) break;
+    if (typeof item.content === "string") {
+      if (item.content.length > remaining) {
+        if (i === mapped.length - 1) {
+          item.content = item.content.slice(0, remaining);
+          kept.unshift(item);
+        }
+        // Mensagens antigas grandes são descartadas em vez de cortadas no meio.
+        continue;
+      }
+      used += item.content.length;
+      kept.unshift(item);
+    } else {
+      used += 300; // estimativa das partes de imagem
+      kept.unshift(item);
+    }
+  }
+  return kept;
 }
 
 /* ------------------------------ renderização ------------------------------ */

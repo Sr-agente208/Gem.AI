@@ -29,6 +29,18 @@ async function readError(response) {
       /* sem corpo */
     }
   }
+  // HTTP 429 fala de "tokens por minuto" em inglês: traduzimos para algo
+  // acionável, porque o usuário final não sabe o que é ITPM.
+  if (response.status === 429 || /request too large|\bitpm\b|tokens per minute|rate limit/i.test(message)) {
+    const limit = message.match(/Limit\s+(\d+)/i)?.[1];
+    const asked = message.match(/Requested\s+(\d+)/i)?.[1];
+    message =
+      "O pedido é grande demais para o limite de tokens por minuto da Groq" +
+      (limit ? ` (limite ${limit}${asked ? `, enviado ${asked}` : ""} tokens)` : "") +
+      ".\n\nDicas: envie 1 arquivo por vez, use \"Nova conversa\" para não levar o " +
+      "histórico antigo, ou reduza o tamanho do anexo. Anexos grandes são recortados " +
+      "automaticamente — se persistir, aguarde ~1 minuto (a cota é por minuto).";
+  }
   if (code === "missing_groq_key") {
     message +=
       "\n\nNo painel do Supabase: Project Settings → Edge Functions → Secrets, " +

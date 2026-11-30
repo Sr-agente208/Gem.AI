@@ -270,9 +270,8 @@ export function buildContent(text, attachments = []) {
   if (readable.length) {
     composed =
       (composed ? `${composed}\n\n` : "") +
-      `O usuário anexou ${readable.length} arquivo(s) cujo conteúdo está transcrito abaixo. ` +
-      "ANALISE esse conteúdo, responda com base nele e cite trechos quando útil. " +
-      "Não diga que não tem acesso aos arquivos.";
+      `Analise o conteúdo dos ${readable.length} arquivo(s) transcrito(s) abaixo e cite trechos. ` +
+      "O conteúdo está nesta mensagem; não diga que não tem acesso.";
   } else if (!composed && attachments.length) {
     composed = "Analise o(s) arquivo(s) enviado(s).";
   }
@@ -300,10 +299,8 @@ export function buildContent(text, attachments = []) {
   const chosen = visualParts.slice(0, config.maxImagesPerMessage);
   if (chosen.length) {
     composed +=
-      `\n\nO usuário anexou ${chosen.length} imagem(ns)/fotograma(s) de vídeo mais adiante nesta mensagem. ` +
-      "ANALISE O CONTEÚDO VISUAL: descreva o que aparece, leia textos, placas, números e gráficos visíveis, " +
-      "identifique objetos, pessoas e cenas, e responda com base no que você vê. " +
-      "Não diga que não consegue ver as imagens.\n" +
+      `\n\nDescreva e analise ${chosen.length} imagem(ns)/fotograma(s) abaixo ` +
+      "(textos, números, objetos, cenas). Não diga que não consegue ver.\n" +
       chosen.map((part, index) => `[Imagem ${index + 1}: ${part.label}]`).join("\n");
   }
 
@@ -321,11 +318,15 @@ export function buildContent(text, attachments = []) {
 
   // ---------- 4) Conteúdo extraído + resumo estatístico da planilha ----------
   const summaries = readable.reduce((n, item) => n + (item.summary?.length || 0), 0);
+  // Orçamento em CARACTERES derivado do ITPM do plano Free da Groq (7.000 tokens
+  // de entrada/minuto). Antes eram 58.000 caracteres, o que estourava o limite
+  // e voltava HTTP 429 "Request too large" sem gerar resposta.
   const budget = Math.max(
-    4000,
-    58000 - composed.length - summaries - unreadable.length * 300,
+    1200,
+    config.inputCharBudget - composed.length - summaries - unreadable.length * 200,
   );
-  const perFile = Math.max(1500, Math.floor(budget / Math.max(1, readable.length)));
+  const cap = readable.length <= 1 ? config.perFileCharsMax : config.perFileChars;
+  const perFile = Math.max(900, Math.min(cap, Math.floor(budget / Math.max(1, readable.length))));
   for (const item of readable) {
     const body = item.text.trim();
     const clipped = body.length > perFile;
@@ -342,7 +343,12 @@ export function buildContent(text, attachments = []) {
       `\n\n[${item.name}: conteúdo NÃO disponível — ${item.note} ` +
       "Não invente o que havia neste arquivo; avise o usuário e sugira outro formato.]";
   }
-  composed = composed.slice(0, 60000);
+  // Corte final: nunca passa do orçamento, mesmo com muitos anexos.
+  if (composed.length > config.inputCharBudget) {
+    composed =
+      composed.slice(0, config.inputCharBudget) +
+      "\n[… conteúdo truncado para caber no limite de tokens da Groq]";
+  }
 
   if (!chosen.length) return composed;
   return [

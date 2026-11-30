@@ -633,6 +633,7 @@ Depois ajuste `supabaseUrl` / `supabasePublishableKey` em `docs/js/config.js`
 | Sidebar vazia após trocar de navegador | É o esperado: o `owner_key` é local por navegador |
 | `model_decommissioned` / modelo inválido | Use **Atualizar** no seletor e ajuste `ALLOWED_MODELS` |
 | `Não foi possível salvar … no Storage` | Dono/chave divergentes ou bucket ausente: rode `?storage=1` na função e confira `CONFIG.storageBucket` |
+| `429 / Request too large ... ITPM Limit 7000` | O plano Free da Groq aceita **7.000 tokens de entrada por minuto**. O app agora manda no máximo ~14.000 caracteres (~3.500 tokens) somando texto + histórico + anexos, e recorta cada arquivo. Se aparecer mesmo assim: use **Nova conversa** (o histórico antigo também conta), anexe 1 arquivo por vez e aguarde ~1 minuto |
 | `413 / The object exceeded the maximum allowed size` | Uma parte ficou acima do teto do plano (50 MiB no Free). Reduza `CONFIG.storagePartBytes`; o bucket aceita 1 GiB |
 | Download de arquivo grande trava | O download junta todas as partes num `Blob` em memória. Para 1 GiB isso exige ~1 GiB de RAM no navegador |
 | Upload grande travou no meio | Acima de 6 MB o app usa TUS em chunks; confira `?cors=1` no diagnóstico e a conexão. O progresso aparece acima do composer |

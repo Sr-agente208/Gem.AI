@@ -37,6 +37,16 @@ export const CONFIG = {
   uploadChunkBytes: 6 * 1024 * 1024, // tamanho de cada chunk do TUS
   maxImagesPerMessage: 3, // limite da Groq para qwen/qwen3.8-27b (fotos + frames)
   maxExtractChars: 20000, // por arquivo de texto/PDF
+  // O plano Free da Groq limita o pedido a 7.000 tokens de ENTRADA por minuto
+  // (ITPM). Um pedido grande era rejeitado com HTTP 429 antes de gerar 1 token.
+  // O app mede em caracteres, com folga de segurança:
+  //   ~3,5 caracteres/token em português e ~4 em código/JSON;
+  //   7.000 tokens ≈ 24.500 caracteres, então usamos 14.000 de conteúdo total,
+  //   ~3.500 por arquivo e histórico pequeno.
+  inputCharBudget: 14000, // texto do usuário + histórico + anexos
+  historyCharBudget: 4000, // parte do orçamento reservada ao histórico
+  perFileChars: 3500, // cada arquivo anexado
+  perFileCharsMax: 6000, // quando há só 1 arquivo e sobra espaço
   imageMaxEdge: 1024, // downscale da foto antes de virar base64
   videoFrameCount: 3, // fotogramas amostrados por vídeo (10% / 50% / 90%)
   videoFrameMaxEdge: 768, // downscale de cada fotograma
