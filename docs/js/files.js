@@ -228,6 +228,10 @@ export async function processFiles(fileList, existing = []) {
         item.note =
           "Foto HEIC anexada: este navegador não consegue convertê-la para o modelo. " +
           "Envie como JPEG/PNG para análise visual (o arquivo original continua disponível).";
+      } else if (error?.code === "OFFICE_ENCRYPTED") {
+        item.note =
+          "Documento protegido por senha: o texto não pode ser lido sem a senha. " +
+          "Salve uma cópia sem proteção (ou exporte como PDF com texto) e anexe de novo.";
       } else if (kind === "video") {
         item.note =
           `Não foi possível analisar o vídeo: ${error?.message || error}. ` +

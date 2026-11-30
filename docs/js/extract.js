@@ -12,7 +12,8 @@
 // não renderizar texto — nesse caso devolvemos "" e a UI avisa o usuário.
 
 import {
-  extractDoc, extractXls, extractPpt, extractMsg, extractRtf, isCfb,
+  extractDoc, extractDocFlat, extractXls, extractPpt, extractMsg, extractRtf,
+  isCfb, isEncryptedOffice, isWord2Flat,
 } from "./office-legacy.js";
 
 const decoderLatin1 = () => new TextDecoder("latin1");
@@ -462,6 +463,19 @@ export async function extractOfficeText(file, maxChars = 20000) {
   // 1) RTF é texto puro.
   if (ext === "rtf" || /^\s*\{\s*\\rtf\d/.test(asLatin1(bytes.subarray(0, 64)))) {
     try { return (await extractRtf(file, maxChars)) || ""; } catch { return ""; }
+  }
+
+  // 1.2) Word 2.0 é anterior ao OLE2: arquivo plano, texto em fcMin..fcMac.
+  if (isWord2Flat(bytes)) {
+    try { return extractDocFlat(bytes, maxChars) || ""; } catch { return ""; }
+  }
+
+  // 1.5) Documento com senha: não existe texto legível sem a senha. Sinalizamos
+  // para a UI avisar em vez de devolver "" e culpar o formato.
+  if (isCfb(bytes) && isEncryptedOffice(bytes, ext)) {
+    const error = new Error("Este documento está protegido por senha.");
+    error.code = "OFFICE_ENCRYPTED";
+    throw error;
   }
 
   // 2) Office 97-2003 / Outlook são OLE2 Compound Files.

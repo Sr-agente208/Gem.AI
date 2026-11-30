@@ -141,15 +141,49 @@ function findClx(table) {
   return table.subarray(o + 5, o + 5 + len);
 }
 
+/**
+ * Word 6/95 e Word 2.0 (antes do piece table) guardam o texto corrido em
+ * fcMin..fcMac dentro do próprio stream. Não há como saber pelo FIB se cada
+ * caractere é de 8 ou 16 bits, então olhamos a proporção de bytes zero: em
+ * texto UTF-16LE o byte alto é 0 na esmagadora maioria das letras comuns.
+ */
+function legacyDocText(word, fcMin, fcMac, maxChars) {
+  const start = Math.min(fcMin, word.length);
+  const end = Math.min(Math.max(fcMac, start), word.length);
+  const raw = word.subarray(start, end);
+  if (!raw.length) return "";
+  const probe = Math.min(raw.length, 4096);
+  let zeros = 0;
+  for (let i = 1; i < probe; i += 2) if (raw[i] === 0) zeros += 1;
+  const wide = zeros > (probe / 2) * 0.4;
+  const text = wide ? decUtf16().decode(raw) : dec1252().decode(raw);
+  return clean(text).slice(0, maxChars);
+}
+
 export async function extractDoc(file, maxChars = 20000) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const cfb = readCfb(bytes);
   const word = cfb.stream("WordDocument");
   if (!word) return "";
+  const nFib = u16at(word, 2);
+  const fcMin = u32at(word, 0x18);
+  const fcMac = u32at(word, 0x1c);
+
+  // Word 6/95 (nFib 0x65/0x68) e Word 2.0 não têm CLX/piece table: o texto é
+  // contíguo em fcMin..fcMac e o fcClx do FIB aponta lixo. Sem este atalho,
+  // esses arquivos devolviam "" ou bytes crus.
+  if (nFib < 0x00c1 && fcMac > fcMin) {
+    const legacy = legacyDocText(word, fcMin, fcMac, maxChars);
+    if (legacy.trim()) return legacy;
+  }
+
   const flags = u16at(word, 0x0a);
   const tableName = flags & 0x0200 ? "1Table" : "0Table";
   const table = cfb.stream(tableName) || cfb.stream("0Table") || cfb.stream("1Table");
-  if (!table) return "";
+  if (!table) {
+    // Sem table stream: no máximo dá para tentar o trecho cru.
+    return legacyDocText(word, fcMin, fcMac, maxChars);
+  }
 
   // Localiza fcClx/lcbClx no FibRgFcLcb97 (par de índice 33).
   let o = 0x20;
@@ -157,15 +191,14 @@ export async function extractDoc(file, maxChars = 20000) {
   const cslw = u16at(word, o); o += 2 + cslw * 4;
   const cbRgFcLcb = u16at(word, o); o += 2;
   const pair = 33;
-  if (cbRgFcLcb <= pair) return "";
+  if (cbRgFcLcb <= pair) return legacyDocText(word, fcMin, fcMac, maxChars);
   const fcClx = u32at(word, o + pair * 8);
   const lcbClx = u32at(word, o + pair * 8 + 4);
   if (!lcbClx || fcClx + lcbClx > table.length) {
-    // Alguns documentos (Word 6/95) guardam o texto direto em fcMin..fcMac.
-    return clean(dec1252().decode(word.subarray(0x100, Math.min(word.length, 0x100 + maxChars))));
+    return legacyDocText(word, fcMin, fcMac, maxChars);
   }
   const plc = findClx(table.subarray(fcClx, fcClx + lcbClx));
-  if (!plc || plc.length < 16) return "";
+  if (!plc || plc.length < 16) return legacyDocText(word, fcMin, fcMac, maxChars);
 
   const n = Math.floor((plc.length - 4) / 12);
   const cps = [];
@@ -187,6 +220,21 @@ export async function extractDoc(file, maxChars = 20000) {
     }
   }
   return clean(text).slice(0, maxChars);
+}
+
+/**
+ * Word 2.0 (.doc anterior ao OLE2): arquivo "plano", sem CFB. Assinatura
+ * wIdent = 0xA5DB e texto contíguo em fcMin..fcMac no próprio arquivo.
+ */
+export function isWord2Flat(bytes) {
+  return bytes.length > 0x20 && bytes[0] === 0xdb && bytes[1] === 0xa5;
+}
+
+export function extractDocFlat(bytes, maxChars = 20000) {
+  const fcMin = u32at(bytes, 0x18);
+  const fcMac = u32at(bytes, 0x1c);
+  if (!fcMac || fcMac <= fcMin || fcMin >= bytes.length) return "";
+  return legacyDocText(bytes, fcMin, fcMac, maxChars);
 }
 
 /* ------------------------------- Excel .xls ------------------------------ */
@@ -468,4 +516,44 @@ export function isCfb(bytes) {
   return bytes.length >= 8 &&
     bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0 &&
     bytes[4] === 0xa1 && bytes[5] === 0xb1 && bytes[6] === 0x1a && bytes[7] === 0xe1;
+}
+
+/**
+ * Documento do Office protegido por senha (Office 97-2003 e OOXML criptografado).
+ *
+ * - OLE2: o CFB traz um stream "EncryptedPackage" (ou "EncryptionInfo"), e o
+ *   FIB tem a flag fEncrypted (bit 0x0100). Sem a senha não existe texto legível.
+ * - OOXML criptografado não é ZIP: é um CFB com esses mesmos streams.
+ * - DOCX antigo com senha só de edição continua legível (não tem esses streams).
+ */
+export function isEncryptedOffice(bytes, ext = "") {
+  if (!bytes || bytes.length < 8) return false;
+  if (isCfb(bytes)) {
+    // Os nomes de stream no diretório CFB são UTF-16LE.
+    for (const name of ["EncryptedPackage", "EncryptionInfo"]) {
+      const needle = new Uint8Array(name.length * 2);
+      for (let i = 0; i < name.length; i += 1) needle[i * 2] = name.charCodeAt(i);
+      if (indexOfBytes(bytes, needle) !== -1) return true;
+    }
+    if (["doc", "xls", "ppt", "pps", "pot", "xla"].includes(ext)) {
+      try {
+        const cfb = readCfb(bytes);
+        const word = cfb.stream("WordDocument");
+        if (word && (u16at(word, 0x0a) & 0x0100)) return true; // fEncrypted
+      } catch { /* arquivo quebrado: segue como não criptografado */ }
+    }
+  }
+  return false;
+}
+
+function indexOfBytes(haystack, needle) {
+  const first = needle[0];
+  const last = haystack.length - needle.length;
+  for (let i = 0; i <= last; i += 1) {
+    if (haystack[i] !== first) continue;
+    let j = 1;
+    while (j < needle.length && haystack[i + j] === needle[j]) j += 1;
+    if (j === needle.length) return i;
+  }
+  return -1;
 }
