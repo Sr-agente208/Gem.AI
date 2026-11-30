@@ -179,15 +179,27 @@ o texto (ou só os arquivos). Nas mensagens antigas, clique num anexo para abrir
 | **PowerPoint** — `.pptx` `.pptm` `.potx` `.ppsx` `.ppt` `.odp` | Slides em ordem numérica (`slide2` antes de `slide10`), `<a:t>` e notas; `.ppt` pelos atoms `TextCharsAtom`/`TextBytesAtom`, sem os textos-modelo do slide master. |
 | **Outros** — `.odt` `.odg` `.odf` `.msg` e ZIPs XML | `.msg` lê assunto/de/para/corpo; qualquer ZIP com XML passa por um extrator genérico. |
 
-#### Geração de imagens: o que é possível hoje
+#### Geração de imagens: provedores comparados (verificado em 24/11/2026)
 
-A Groq **não gera imagens** — o único modelo com visão (`qwen/qwen3.8-27b`) recebe imagem e devolve texto. Para *criar* imagem seria preciso um segundo provedor (Pollinations, Together, Fal, OpenAI…), o que significa:
+A Groq **não gera imagens** — o único modelo com visão (`qwen/qwen3.8-27b`) recebe imagem e devolve texto. Para *criar* imagem é preciso um segundo provedor:
 
-- mais uma conta e, na maioria, uma chave de API;
-- uma chave nova como secret na Edge Function `gem-chat` (nunca no navegador);
-- prompt de imagem enviado a um terceiro, com as regras de privacidade dele.
+| Provedor | Tier grátis | Custo depois | Chave | Veredito |
+| --- | --- | --- | --- | --- |
+| **Cloudflare Workers AI** — `@cf/black-forest-labs/flux-1-schnell` | **10.000 neurons/dia** (≈173 imagens 1024² em 4 steps), sem cartão, renova todo dia 00:00 UTC | US$ 0,011 / 1.000 neurons | API token + Account ID | **melhor opção**: tier grátis recorrente e real, FLUX é rápido e bom |
+| Google Gemini (Nano Banana) | **não tem** tier grátis na API (só no app Gemini) | ~US$ 0,034 por imagem 1K | API key + billing | ótima qualidade, exige cartão desde a 1ª imagem |
+| Pollinations | exige chave desde 2026 (`gen.pollinations.ai` devolve 401 sem chave); `pk_` legado é 1 pollen/IP/hora | créditos "Pollen" | API key | mudou: o endpoint sem chave que existia em 2025 não vale mais |
+| Together / Fal / OpenAI | trial ou nenhum | US$ 0,01–0,08 por imagem | API key + billing | bons, porém pagos desde o início |
 
-O app **não** faz isso hoje. Se quiser, o caminho sem chave é o endpoint público do Pollinations (`https://image.pollinations.ai/prompt/{prompt}`), mas o tier anônimo é limitado a ~1 imagem/15 s, pode sair com marca d'água e **não foi validado** a partir deste ambiente (a rede do sandbox não alcança o host). Por isso não foi ligado: preferimos não prometer o que não foi testado.
+**Arquitetura recomendada (botão "Criar imagem"):**
+
+1. botão ✨ ao lado do clipe → modal com prompt
+2. o navegador chama a Edge Function **`gem-image`** (nova, `verify_jwt=false`, mesmo `x-gem-token`)
+3. a function chama a Cloudflare com `CF_ACCOUNT_ID` + `CF_API_TOKEN` **em secrets** (a chave nunca vai ao navegador)
+4. devolve `{ image: "data:image/png;base64,..." }`
+5. o front reusa `uploadAttachments()` → a imagem entra no bucket privado como qualquer anexo, aparece na conversa e fica salva (nenhuma migration nova)
+6. sem secrets configurados a function responde `no_image_provider` e o app só avisa — o chat continua funcionando
+
+> ⚠️ **Não implementado ainda:** falta a conta/token da Cloudflare. O app hoje apenas **lê** imagens.
 
 #### Análise de vídeo, fotos e planilhas
 
