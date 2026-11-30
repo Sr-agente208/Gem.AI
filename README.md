@@ -179,6 +179,16 @@ o texto (ou só os arquivos). Nas mensagens antigas, clique num anexo para abrir
 | **PowerPoint** — `.pptx` `.pptm` `.potx` `.ppsx` `.ppt` `.odp` | Slides em ordem numérica (`slide2` antes de `slide10`), `<a:t>` e notas; `.ppt` pelos atoms `TextCharsAtom`/`TextBytesAtom`, sem os textos-modelo do slide master. |
 | **Outros** — `.odt` `.odg` `.odf` `.msg` e ZIPs XML | `.msg` lê assunto/de/para/corpo; qualquer ZIP com XML passa por um extrator genérico. |
 
+#### Geração de imagens: o que é possível hoje
+
+A Groq **não gera imagens** — o único modelo com visão (`qwen/qwen3.8-27b`) recebe imagem e devolve texto. Para *criar* imagem seria preciso um segundo provedor (Pollinations, Together, Fal, OpenAI…), o que significa:
+
+- mais uma conta e, na maioria, uma chave de API;
+- uma chave nova como secret na Edge Function `gem-chat` (nunca no navegador);
+- prompt de imagem enviado a um terceiro, com as regras de privacidade dele.
+
+O app **não** faz isso hoje. Se quiser, o caminho sem chave é o endpoint público do Pollinations (`https://image.pollinations.ai/prompt/{prompt}`), mas o tier anônimo é limitado a ~1 imagem/15 s, pode sair com marca d'água e **não foi validado** a partir deste ambiente (a rede do sandbox não alcança o host). Por isso não foi ligado: preferimos não prometer o que não foi testado.
+
 #### Análise de vídeo, fotos e planilhas
 
 **Vídeo** — não existe ffmpeg nem transcodificação: o app cria um *blob URL* (sem
@@ -633,7 +643,7 @@ Depois ajuste `supabaseUrl` / `supabasePublishableKey` em `docs/js/config.js`
 | Sidebar vazia após trocar de navegador | É o esperado: o `owner_key` é local por navegador |
 | `model_decommissioned` / modelo inválido | Use **Atualizar** no seletor e ajuste `ALLOWED_MODELS` |
 | `Não foi possível salvar … no Storage` | Dono/chave divergentes ou bucket ausente: rode `?storage=1` na função e confira `CONFIG.storageBucket` |
-| `429 / Request too large ... ITPM Limit 7000` | O plano Free da Groq aceita **7.000 tokens de entrada por minuto**. O app agora manda no máximo ~14.000 caracteres (~3.500 tokens) somando texto + histórico + anexos, e recorta cada arquivo. Se aparecer mesmo assim: use **Nova conversa** (o histórico antigo também conta), anexe 1 arquivo por vez e aguarde ~1 minuto |
+| `429 / Request too large ... ITPM Limit 7000` | O plano Free da Groq aceita **7.000 tokens de entrada por minuto**. O app manda no máximo ~9.000 caracteres (texto + histórico + anexos) — e **2.500** quando há imagem, porque **cada imagem custa 2.048 tokens** na Groq. Pior caso medido: 6.749 de 7.000. Se ainda aparecer: use **Nova conversa** (o histórico conta), anexe menos arquivos e aguarde ~1 minuto |
 | `413 / The object exceeded the maximum allowed size` | Uma parte ficou acima do teto do plano (50 MiB no Free). Reduza `CONFIG.storagePartBytes`; o bucket aceita 1 GiB |
 | Download de arquivo grande trava | O download junta todas as partes num `Blob` em memória. Para 1 GiB isso exige ~1 GiB de RAM no navegador |
 | Upload grande travou no meio | Acima de 6 MB o app usa TUS em chunks; confira `?cors=1` no diagnóstico e a conexão. O progresso aparece acima do composer |

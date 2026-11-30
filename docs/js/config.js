@@ -43,7 +43,14 @@ export const CONFIG = {
   //   ~3,5 caracteres/token em português e ~4 em código/JSON;
   //   7.000 tokens ≈ 24.500 caracteres, então usamos 14.000 de conteúdo total,
   //   ~3.500 por arquivo e histórico pequeno.
-  inputCharBudget: 14000, // texto do usuário + histórico + anexos
+  inputCharBudget: 9000, // texto do usuário + histórico + anexos
+  // Cada IMAGEM custa 2.048 tokens de entrada na Groq (doc oficial). Com o
+  // orçamento de caracteres isso estourava os 7.000 do plano Free mesmo sem
+  // anexo de texto: 3 imagens = 6.144 tokens + histórico. Com imagens o texto
+  // precisa ser bem menor.
+  imageTokenCost: 2048,
+  inputCharBudgetWithImages: 2500,
+  historyCharBudgetWithImages: 1500,
   historyCharBudget: 4000, // parte do orçamento reservada ao histórico
   perFileChars: 3500, // cada arquivo anexado
   perFileCharsMax: 6000, // quando há só 1 arquivo e sobra espaço

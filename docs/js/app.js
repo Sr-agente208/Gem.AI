@@ -312,8 +312,15 @@ async function openAttachment(meta) {
  */
 function buildHistory() {
   const config = getConfig();
-  const totalBudget = config.historyCharBudget;
-  const recent = state.messages.slice(-8);
+  // A última mensagem pode ter imagens, e cada uma custa 2.048 tokens: nesse
+  // caso o histórico precisa encolher bem mais para caber nos 7.000 do Free.
+  const last = state.messages[state.messages.length - 1];
+  const hasVisuals =
+    Array.isArray(last?.content) && last.content.some((part) => part.type === "image_url");
+  const totalBudget = hasVisuals
+    ? config.historyCharBudgetWithImages
+    : config.historyCharBudget;
+  const recent = state.messages.slice(hasVisuals ? -3 : -8);
   let lastWithImages = -1;
   recent.forEach((message, index) => {
     if (

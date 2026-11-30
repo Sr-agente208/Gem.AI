@@ -259,6 +259,23 @@ export async function processFiles(fileList, existing = []) {
 /** Monta o content da mensagem: string (texto) ou array OpenAI (texto + imagens). */
 export function buildContent(text, attachments = []) {
   const config = getConfig();
+  const visualCount = attachments.reduce(
+    (n, item) => n + (item.kind === "image" ? 1 : 0) + (item.frames?.length || 0),
+    0,
+  );
+  // Cada imagem = 2.048 tokens de entrada (doc da Groq). Sem reduzir o texto,
+  // o pedido passava dos 7.000 tokens do plano Free e voltava 429.
+  const budgetCfg = visualCount > 0
+    ? {
+        inputCharBudget: config.inputCharBudgetWithImages,
+        perFileChars: 1200,
+        perFileCharsMax: 1800,
+      }
+    : {
+        inputCharBudget: config.inputCharBudget,
+        perFileChars: config.perFileChars,
+        perFileCharsMax: config.perFileCharsMax,
+      };
   const readable = attachments.filter((item) => item.text && item.text.trim());
   const hasVisual = (item) => item.kind === "image" || (item.frames?.length || 0) > 0;
   const unreadable = attachments.filter(
@@ -322,10 +339,10 @@ export function buildContent(text, attachments = []) {
   // de entrada/minuto). Antes eram 58.000 caracteres, o que estourava o limite
   // e voltava HTTP 429 "Request too large" sem gerar resposta.
   const budget = Math.max(
-    1200,
-    config.inputCharBudget - composed.length - summaries - unreadable.length * 200,
+    900,
+    budgetCfg.inputCharBudget - composed.length - summaries - unreadable.length * 200,
   );
-  const cap = readable.length <= 1 ? config.perFileCharsMax : config.perFileChars;
+  const cap = readable.length <= 1 ? budgetCfg.perFileCharsMax : budgetCfg.perFileChars;
   const perFile = Math.max(900, Math.min(cap, Math.floor(budget / Math.max(1, readable.length))));
   for (const item of readable) {
     const body = item.text.trim();
@@ -344,9 +361,9 @@ export function buildContent(text, attachments = []) {
       "Não invente o que havia neste arquivo; avise o usuário e sugira outro formato.]";
   }
   // Corte final: nunca passa do orçamento, mesmo com muitos anexos.
-  if (composed.length > config.inputCharBudget) {
+  if (composed.length > budgetCfg.inputCharBudget) {
     composed =
-      composed.slice(0, config.inputCharBudget) +
+      composed.slice(0, budgetCfg.inputCharBudget) +
       "\n[… conteúdo truncado para caber no limite de tokens da Groq]";
   }
 
