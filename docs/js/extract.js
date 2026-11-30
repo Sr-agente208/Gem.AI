@@ -116,6 +116,24 @@ function stringsFromContent(raw) {
 }
 
 /**
+ * Motivo pelo qual um PDF não rendeu texto. Serve para a UI não culpar sempre
+ * "digitalizado" quando o arquivo é, por exemplo, uma página em branco.
+ *
+ * - "vazio":   não há nenhuma fonte nem operador de texto (BT) no arquivo.
+ *              Acontece com PDFs exportados em branco pelo WPS Office, com
+ *              páginas só de fundo/imagem de marca e com PDFs de 1 clique.
+ * - "só-imagem": existe imagem mas nenhum texto (digitalizado de verdade).
+ * - "":        tem texto, mas o extrator não conseguiu decodificar (CMaps/fonte
+ *              proprietária). Nesse caso o aviso de digitalizado é justo.
+ */
+export function pdfNoTextReason(bytes) {
+  const raw = asLatin1(bytes);
+  if (/\/Font\b/.test(raw) || /(^|[^A-Za-z])BT([^A-Za-z]|$)/.test(raw)) return "";
+  if (/\/Image\b|\/Subtype\s*\/Image|DCTDecode|JPXDecode/.test(raw)) return "só-imagem";
+  return "vazio";
+}
+
+/**
  * Lê um PDF e devolve o texto encontrado nos streams de conteúdo.
  * Não interpreta fontes/CMaps: cobre PDFs gerados por navegadores, Word,
  * LibreOffice, reportlab etc. (os casos mais comuns).

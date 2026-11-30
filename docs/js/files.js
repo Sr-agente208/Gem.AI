@@ -5,7 +5,7 @@
 import { CONFIG, getConfig, getStorageUrl } from "./config.js";
 import { getOwnerKey } from "./db.js";
 import { getAccessToken } from "./auth.js";
-import { extractPdfText, extractOfficeText, isOffice } from "./extract.js";
+import { extractPdfText, extractOfficeText, isOffice, pdfNoTextReason } from "./extract.js";
 import { extractVideoFrames, isVideo, formatDuration } from "./media.js";
 import { summarizeSpreadsheet } from "./spreadsheet.js";
 
@@ -198,10 +198,19 @@ export async function processFiles(fileList, existing = []) {
             : await extractOfficeText(file, config.maxExtractChars);
         item.text = (text || "").slice(0, config.maxExtractChars);
         if (!item.text.trim()) {
-          item.note =
-            kind === "pdf"
-              ? "Não deu para ler o texto deste PDF (provavelmente digitalizado). Envie uma foto/PNG da página para análise visual."
-              : "Não deu para ler o texto deste documento. Tente salvar como .txt/.csv ou PDF com texto.";
+          if (kind === "pdf") {
+            const reason = pdfNoTextReason(new Uint8Array(await file.arrayBuffer()));
+            item.note =
+              reason === "vazio"
+                ? "Este PDF não tem nenhum texto nem imagem: a página está em branco. " +
+                  "Confira o arquivo original — pode ter sido exportado vazio (acontece no WPS Office)."
+                : reason === "só-imagem"
+                  ? "PDF só com imagem (digitalizado): não há texto para extrair. Envie a foto/PNG da página para análise visual."
+                  : "Não deu para ler o texto deste PDF (fonte com codificação própria). " +
+                    "Envie uma foto/PNG da página para análise visual.";
+          } else {
+            item.note = "Não deu para ler o texto deste documento. Tente salvar como .txt/.csv ou PDF com texto.";
+          }
         } else {
           item.extracted = item.text.length;
           // Pré-análise estatística: só para planilhas (extensão ou colunas em TAB).
