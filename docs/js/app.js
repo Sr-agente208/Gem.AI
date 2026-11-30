@@ -12,6 +12,7 @@ import { renderMarkdown, escapeHtml } from "./markdown.js";
 import { formatDuration } from "./media.js";
 import { initSupport } from "./support-ui.js";
 import { initAuthUI } from "./auth-ui.js";
+import { generateImage, IMAGE_STYLES, downloadGenerated } from "./image-gen.js";
 import {
   processFiles,
   buildContent,
@@ -49,6 +50,14 @@ const ui = {
   stopBtn: $("stopBtn"),
   fileInput: $("fileInput"),
   attachBtn: $("attachBtn"),
+  imageBtn: $("imageBtn"),
+  imageModal: $("imageModal"),
+  imageModalClose: $("imageModalClose"),
+  imagePrompt: $("imagePrompt"),
+  imageStyle: $("imageStyle"),
+  imageSize: $("imageSize"),
+  imageGenerate: $("imageGenerate"),
+  imageStatus: $("imageStatus"),
   attachmentTray: $("attachmentTray"),
   dropHint: $("dropHint"),
   uploadStatus: $("uploadStatus"),
@@ -705,6 +714,68 @@ function handleSubmit(event) {
   });
 }
 
+/* -------------------------- geração de imagens -------------------------- */
+
+/**
+ * Abre o modal de geração. A imagem criada entra em `state.pending` como
+ * qualquer anexo: o usuário confere, escreve o pedido e envia junto — assim
+ * reaproveita upload para o Storage, histórico e RLS sem nenhum caso especial.
+ */
+function openImageModal() {
+  if (state.preparing) return;
+  ui.imageStatus.textContent =
+    "A imagem é criada por um provedor externo (Cloudflare FLUX) e salva como anexo da conversa.";
+  ui.imageStatus.classList.remove("error");
+  ui.imageGenerate.disabled = false;
+  ui.imageGenerate.textContent = "Gerar imagem";
+  ui.imageModal.hidden = false;
+  closeSidebar();
+  setTimeout(() => ui.imagePrompt.focus(), 50);
+}
+
+function closeImageModal() {
+  ui.imageModal.hidden = true;
+}
+
+async function handleGenerateImage() {
+  const prompt = ui.imagePrompt.value.trim();
+  if (!prompt) {
+    ui.imageStatus.textContent = "Escreva o que você quer ver na imagem.";
+    ui.imageStatus.classList.add("error");
+    ui.imagePrompt.focus();
+    return;
+  }
+  const maxFiles = getConfig().maxFilesPerMessage;
+  if (state.pending.length >= maxFiles) {
+    ui.imageStatus.textContent = `Limite de ${maxFiles} anexos por mensagem. Envie esta conversa antes de gerar outra imagem.`;
+    ui.imageStatus.classList.add("error");
+    return;
+  }
+
+  ui.imageGenerate.disabled = true;
+  ui.imageGenerate.textContent = "Gerando…";
+  ui.imageStatus.classList.remove("error");
+  ui.imageStatus.textContent = "Gerando a imagem… isso leva alguns segundos.";
+
+  try {
+    const image = await generateImage({
+      prompt,
+      style: ui.imageStyle.value,
+      size: ui.imageSize.value,
+    });
+    state.pending.push(image);
+    renderPending();
+    closeImageModal();
+    ui.promptInput.focus();
+    showToast("Imagem criada. Escreva o pedido e envie junto.", "ok");
+  } catch (error) {
+    ui.imageStatus.textContent = error.message;
+    ui.imageStatus.classList.add("error");
+    ui.imageGenerate.disabled = false;
+    ui.imageGenerate.textContent = "Gerar imagem";
+  }
+}
+
 /* ------------------------------ modal ------------------------------ */
 
 function fillModelSelect(ids) {
@@ -838,6 +909,29 @@ function closeSidebar() {
 
 function bindEvents() {
   ui.composerForm.addEventListener("submit", handleSubmit);
+
+  // Geração de imagens (provedor externo atrás da Edge Function `gem-image`).
+  if (ui.imageBtn) ui.imageBtn.addEventListener("click", openImageModal);
+  if (ui.imageModalClose) ui.imageModalClose.addEventListener("click", closeImageModal);
+  if (ui.imageGenerate) ui.imageGenerate.addEventListener("click", handleGenerateImage);
+  if (ui.imageModal) {
+    ui.imageModal.addEventListener("click", (event) => {
+      if (event.target === ui.imageModal) closeImageModal();
+    });
+  }
+  if (ui.imagePrompt) {
+    ui.imagePrompt.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        handleGenerateImage();
+      }
+    });
+  }
+  if (ui.imageStyle) {
+    ui.imageStyle.innerHTML = IMAGE_STYLES.map(
+      (style) => `<option value="${escapeHtml(style.id)}">${escapeHtml(style.label)}</option>`,
+    ).join("");
+  }
   ui.promptInput.addEventListener("input", autosize);
   ui.promptInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {

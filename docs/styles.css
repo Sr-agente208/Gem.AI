@@ -246,6 +246,23 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .attach-btn svg { width: 19px; height: 19px; }
 button, .file-remove, .file-chip[data-paths], .conv-delete { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
+/* Botão de criar imagem: mesmo alvo de 34px do clipe, 44px no mobile */
+.image-btn {
+  width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 10px;
+  display: grid; place-items: center; background: transparent; color: var(--accent-2);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, background .12s ease;
+}
+.image-btn:hover, .image-btn:active { color: var(--text); background: var(--panel-2); transform: scale(.97); }
+.image-btn[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+.image-btn svg { width: 19px; height: 19px; }
+.image-modal { max-width: 520px; }
+.image-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.image-preview { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--line); margin-top: 10px; }
+@media (max-width: 640px) {
+  .image-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+  .image-options { grid-template-columns: 1fr; }
+}
 .attachment-tray { max-width: 820px; margin: 0 auto 10px; display: flex; flex-wrap: wrap; gap: 8px; }
 .attachment-tray[hidden], .drop-hint[hidden] { display: none; }
 .file-chip {

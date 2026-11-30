@@ -116,6 +116,9 @@
           <label id="attachBtn" class="attach-btn" for="fileInput" role="button" tabindex="0" title="Anexar arquivos" aria-label="Anexar arquivos">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.4 8.4a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-2.8-2.8l7.8-7.8"/></svg>
           </label>
+          <button id="imageBtn" class="image-btn" type="button" title="Criar imagem" aria-label="Criar imagem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3Z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9L18 15Z"/></svg>
+          </button>
           <textarea
             id="promptInput"
             rows="1"
@@ -138,7 +141,41 @@
 
     <!-- Login / conta: Supabase Auth (e-mail+senha) + OAuth social. Opcional:
          sem sessão o app continua funcionando no modo anônimo de sempre. -->
-    <div id="loginModal" class="modal-backdrop" hidden>
+      <!-- Geração de imagens: prompt → Edge Function gem-image → Cloudflare -->
+  <div id="imageModal" class="modal-backdrop" hidden>
+    <div class="modal image-modal" role="dialog" aria-modal="true" aria-labelledby="imageModalTitle">
+      <header class="modal-header">
+        <h2 id="imageModalTitle">Criar imagem</h2>
+        <button id="imageModalClose" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </header>
+      <div class="modal-body">
+        <label class="field">
+          <span>O que você quer ver?</span>
+          <textarea id="imagePrompt" rows="3" maxlength="900" placeholder="um gato astronauta flutuando sobre a cidade, estilo cinema"></textarea>
+        </label>
+        <div class="image-options">
+          <label class="field">
+            <span>Estilo</span>
+            <select id="imageStyle"></select>
+          </label>
+          <label class="field">
+            <span>Formato</span>
+            <select id="imageSize">
+              <option value="1024x1024">Quadrado (1024×1024)</option>
+              <option value="1024x1792">Vertical (1024×1792)</option>
+              <option value="1792x1024">Horizontal (1792×1024)</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="imageStatus">A imagem é criada por um provedor externo (Cloudflare FLUX) e salva como anexo da conversa.</p>
+        <div class="modal-actions">
+          <button id="imageGenerate" class="primary-btn" type="button">Gerar imagem</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<div id="loginModal" class="modal-backdrop" hidden>
       <div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
         <div class="modal-head">
           <div>

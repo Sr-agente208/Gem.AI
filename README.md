@@ -199,7 +199,7 @@ A Groq **não gera imagens** — o único modelo com visão (`qwen/qwen3.8-27b`)
 5. o front reusa `uploadAttachments()` → a imagem entra no bucket privado como qualquer anexo, aparece na conversa e fica salva (nenhuma migration nova)
 6. sem secrets configurados a function responde `no_image_provider` e o app só avisa — o chat continua funcionando
 
-> ⚠️ **Não implementado ainda:** falta a conta/token da Cloudflare. O app hoje apenas **lê** imagens.
+**Implementado** (botão ✨ no composer): `docs/js/image-gen.js` + Edge Function `supabase/functions/gem-image/index.ts` + modal de prompt/estilo/formato. A imagem gerada entra no tray de anexos e é salva no Storage como qualquer outra. **Falta apenas** gravar `CF_ACCOUNT_ID` e `CF_API_TOKEN` como secrets e publicar a function — passo a passo em [IMAGENS.md](IMAGENS.md).
 
 #### Análise de vídeo, fotos e planilhas
 
